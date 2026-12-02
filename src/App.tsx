@@ -1,3 +1,4 @@
+import { VisitorPage } from './components/pages/VisitorPage';
 
 import React, { useState } from 'react';
 import { useAuth } from 'react-oidc-context';
@@ -47,59 +48,16 @@ export const App: React.FC = () => {
 
   if (!auth.isAuthenticated) {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#F5F4F0',
-        }}
-      >
-        <div
-          style={{
-            background: '#fff',
-            padding: '3rem',
-            borderRadius: '16px',
-            textAlign: 'center',
-            boxShadow: '0 8px 30px rgba(0,0,0,0.08)',
-          }}
-        >
-          <h1>🤝 Donatón</h1>
-          <p>Plataforma de gestión de donaciones</p>
-
-          {auth.error && (
-            <p style={{ color: '#D32F2F' }}>
-              {auth.error.message}
-            </p>
-          )}
-
-          <button
-            onClick={() => void auth.signinRedirect()}
-            style={{
-              background: '#D85A30',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '12px 24px',
-              cursor: 'pointer',
-              marginTop: '1rem',
-            }}
-          >
-            Iniciar sesión
-          </button>
-
-          <p style={{ fontSize: '12px', color: '#777' }}>
-            Autenticación segura mediante Amazon Cognito
-          </p>
-        </div>
-      </div>
+      <VisitorPage
+        onLogin={() => void auth.signinRedirect()}
+        error={auth.error?.message}
+      />
     );
   }
 
   const renderView = () => {
     if (
-      ['necesidades', 'reportar', 'rabbitmq', 'kafka'].includes(view) &&
+      ['necesidades', 'rabbitmq', 'kafka'].includes(view) &&
       !isAdmin
     ) {
       return <p>No tienes permisos de administrador.</p>;

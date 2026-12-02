@@ -1,3 +1,4 @@
+import { useAuth } from 'react-oidc-context';
 import React from 'react';
 import { useAdminAuth } from './../../hooks/useAdminAuth';
 
@@ -42,12 +43,24 @@ function groupBySección(items: NavItem[]) {
  * <Sidebar activeKey="envios" onNavigate={(key) => setView(key)} />
  */
 export const Sidebar: React.FC<SidebarProps> = ({ activeKey, onNavigate, className = '' }) => {
-  const grouped = groupBySección(NAV_ITEMS);
+  const auth = useAuth();
+  const claim = auth.user?.profile['cognito:groups'];
+  const groups = Array.isArray(claim)
+    ? claim
+    : typeof claim === 'string' ? [claim] : [];
+
+  const isAdmin = auth.isAuthenticated && groups.includes('Admin');
+
+  const adminKeys = ['necesidades', 'rabbitmq', 'kafka'];
+
+  const grouped = groupBySección(
+    NAV_ITEMS.filter(item => isAdmin || !adminKeys.includes(item.key))
+  );
   const { authenticateAdmin, loading, error } = useAdminAuth();
 
   const handleNavigation = async (key: string) => {
     // Interceptar solo si se presiona la opción de Reportes (Admin)
-    if (['necesidades', 'reportar', 'rabbitmq', 'kafka'].includes(key)) {
+    if (['necesidades', 'rabbitmq', 'kafka'].includes(key)) {
       const isAdmin = await authenticateAdmin();
       if (isAdmin) {
         onNavigate(key);
@@ -103,7 +116,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeKey, onNavigate, classNa
             </p>
             {items.map((item) => {
               const isActive = item.key === activeKey;
-              const isAuthenticatingAdmin = loading && ['necesidades', 'reportar', 'rabbitmq', 'kafka'].includes(item.key);
+              const isAuthenticatingAdmin = loading && ['necesidades', 'rabbitmq', 'kafka'].includes(item.key);
 
               return (
                 <button

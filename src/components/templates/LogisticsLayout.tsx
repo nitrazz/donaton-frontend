@@ -6,6 +6,7 @@ import { PlanForm }      from '../organisms/PlanForm';
 import type { Envio, EnvioFallback, NuevoEnvio } from '../../types';
 
 export interface LogisticsLayoutProps {
+  canCreate?: boolean;
   envios: Envio[] | EnvioFallback[];
   loading?: boolean;
   onCreateEnvio: (data: NuevoEnvio) => Promise<void>;
@@ -19,6 +20,7 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
   onCreateEnvio,
   onRowClick,
   saving = false,
+  canCreate = false,
 }) => {
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -33,6 +35,7 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
   ];
 
   async function handleSubmit(data: NuevoEnvio) {
+    if (!canCreate) return;
     await onCreateEnvio(data);
     setModalOpen(false);
   }
@@ -42,12 +45,12 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
       <Topbar
         title="Gestión de Envíos"
         subtitle="Logística y distribución de ayuda humanitaria"
-        actions={[{
+        actions={canCreate ? [{
           label: 'Nuevo Envío',
           icon: '＋',
           variant: 'primary',
           onClick: () => setModalOpen(true),
-        }]}
+        }] : []}
       />
 
       <StatsRow stats={stats} />
@@ -65,7 +68,7 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
       </div>
 
       <PlanForm
-        open={modalOpen}
+        open={canCreate && modalOpen}
         onClose={() => setModalOpen(false)}
         onSubmit={handleSubmit}
         loading={saving}

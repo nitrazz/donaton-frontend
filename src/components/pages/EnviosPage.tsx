@@ -1,3 +1,4 @@
+import { useAuth } from 'react-oidc-context';
 import React, { useState, useEffect } from 'react';
 import { LogisticsLayout } from '../templates/LogisticsLayout';
 import { logisticaApi }    from '../../services/api';
@@ -5,6 +6,13 @@ import { useToast }         from '../../hooks/useToast';
 import type { Envio, EnvioFallback, NuevoEnvio, ApiError } from '../../types';
 
 export const EnviosPage: React.FC = () => {
+  const auth = useAuth();
+  const claim = auth.user?.profile['cognito:groups'];
+  const groups = Array.isArray(claim)
+    ? claim
+    : typeof claim === 'string' ? [claim] : [];
+
+  const isAdmin = auth.isAuthenticated && groups.includes('Admin');
   const [envios, setEnvios]   = useState<Envio[] | EnvioFallback[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving]   = useState<boolean>(false);
@@ -20,6 +28,7 @@ export const EnviosPage: React.FC = () => {
 
   // ── Crear envío ───────────────────────────────────────────────────────────
   async function crearEnvio(data: NuevoEnvio): Promise<void> {
+    if (!isAdmin) return;
     setSaving(true);
     try {
       const nuevo = await logisticaApi.crearEnvio(data);
@@ -38,6 +47,7 @@ export const EnviosPage: React.FC = () => {
       loading={loading}
       saving={saving}
       onCreateEnvio={crearEnvio}
+      canCreate={isAdmin}
     />
   );
 };

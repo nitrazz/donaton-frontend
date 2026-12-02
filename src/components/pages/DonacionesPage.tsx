@@ -1,3 +1,4 @@
+import { useAuth } from 'react-oidc-context';
 import React, { useState, useEffect } from 'react';
 import { donacionesApi } from '../../services/api';
 import { useToast }       from '../../hooks/useToast';
@@ -14,6 +15,13 @@ const estadoColor: Record<string, { bg: string; color: string; label: string }> 
 
 // ── Componente ────────────────────────────────────────────────────────────────
 export const DonacionesPage: React.FC = () => {
+  const auth = useAuth();
+  const claim = auth.user?.profile['cognito:groups'];
+  const groups = Array.isArray(claim)
+    ? claim
+    : typeof claim === 'string' ? [claim] : [];
+
+  const isAdmin = auth.isAuthenticated && groups.includes('Admin');
   const [donaciones, setDonaciones]   = useState<Donacion[]>([]);
   const [loading, setLoading]         = useState(true);
   const [modalOpen, setModalOpen]     = useState(false);
@@ -51,6 +59,7 @@ export const DonacionesPage: React.FC = () => {
 
   // ── Completar donación ──────────────────────────────────────────────────────
   async function completar(id: number) {
+    if (!isAdmin) return;
     try {
       await donacionesApi.completarDonacion(id);
       setDonaciones((prev) =>
@@ -144,7 +153,7 @@ export const DonacionesPage: React.FC = () => {
                         </span>
                       </td>
                       <td style={{ padding: '12px 1.25rem' }}>
-                        {d.estado === 'PENDIENTE' && (
+                        {isAdmin && d.estado === 'PENDIENTE' && (
                           <button
                             onClick={() => completar(d.id)}
                             style={{ padding: '5px 10px', borderRadius: '6px', border: '0.5px solid rgba(0,0,0,0.15)', background: 'transparent', fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit' }}
