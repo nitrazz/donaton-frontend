@@ -1,20 +1,26 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { PublicClientApplication } from '@azure/msal-browser';
-import { MsalProvider } from '@azure/msal-react';
-import { msalConfig } from './authConfig';
+
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { AuthProvider } from 'react-oidc-context';
+import { userManager } from './authConfig';
 import App from './App';
+import './index.css';
 
-// Inicialización de la instancia MSAL
-const msalInstance = new PublicClientApplication(msalConfig);
-
-// Espera la inicialización de la instancia antes de montar el árbol de React
-msalInstance.initialize().then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <MsalProvider instance={msalInstance}>
-        <App />
-      </MsalProvider>
-    </StrictMode>,
-  );
-});
+ReactDOM.createRoot(
+  document.getElementById('root')!
+).render(
+  <React.StrictMode>
+    <AuthProvider
+      userManager={userManager}
+      onSigninCallback={() => {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname
+        );
+      }}
+    >
+      <App />
+    </AuthProvider>
+  </React.StrictMode>
+);

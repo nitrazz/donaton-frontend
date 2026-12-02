@@ -1,60 +1,65 @@
-import { PublicClientApplication, InteractionRequiredAuthError } from '@azure/msal-browser';
-import { msalConfig, tokenRequest } from '../authConfig';
+
+import { userManager } from '../authConfig';
+
 import type {
   Envio,
   EnvioFallback,
   Necesidad,
   NuevoEnvio,
   NuevaNecesidad,
-  ApiError,
   Donacion,
-  NuevaDonacion
+  NuevaDonacion,
 } from '../types';
 
-// ─── URL BASE DEL BFF ─────────────────────────────────────────────────────────
-const API_BASE = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8080';
+// ─── URL BASE AWS API GATEWAY ────────────────────────────────
 
-// Instancia interna de MSAL para obtener el token en peticiones de API
-const msalInstance = new PublicClientApplication(msalConfig);
+const API_BASE = (
+  import.meta.env.VITE_API_GATEWAY_URL ||
+  'https://ocgu833ylc.execute-api.us-east-1.amazonaws.com'
+).replace(/\/+$/, '');
 
-/**
- * Obtiene el Token JWT de Entra ID silenciosamente o abre Popup si vence la sesión.
- */
+// ─── TOKEN JWT DE AMAZON COGNITO ─────────────────────────────
+
 async function getAccessToken(): Promise<string | null> {
-  await msalInstance.initialize();
-  const accounts = msalInstance.getAllAccounts();
-  
-  if (accounts.length === 0) {
-    return null; // Si es una ruta pública o no hay usuario autenticado
-  }
-
   try {
-    const response = await msalInstance.acquireTokenSilent({
-      ...tokenRequest,
-      account: accounts[0],
-    });
-    return response.accessToken;
-  } catch (error) {
-    if (error instanceof InteractionRequiredAuthError) {
-      const response = await msalInstance.acquireTokenPopup(tokenRequest);
-      return response.accessToken;
+    const user = await userManager.getUser();
+
+    if (!user || user.expired) {
+      return null;
     }
-    console.error('Error al adquirir token:', error);
+
+    return user.access_token;
+  } catch {
     return null;
   }
 }
 
-// ─── Cliente base ─────────────────────────────────────────────────────────────
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+// ─── CLIENTE HTTP BASE ───────────────────────────────────────
+
+export async function apiFetch<T>(
+  path: string,
+  options?: RequestInit
+): Promise<T> {
   const url = `${API_BASE}${path}`;
   const token = await getAccessToken();
 
-  // Encabezados dinámicos inyectando Authorization Bearer si existe token
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options?.headers as Record<string, string>),
-  };
+  if (!token) {
+    throw {
+      timestamp: new Date().toISOString(),
+      status: 401,
+      error: 'Unauthorized',
+      message: 'Tu sesión no es válida. Inicia sesión nuevamente.',
+      path,
+    };
+  }
+
+  const headers = new Headers(options?.headers);
+
+  if (options?.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  headers.set('Authorization', `Bearer ${token}`);
 
   const res = await fetch(url, {
     ...options,
@@ -62,20 +67,32 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    const err: ApiError = await res.json().catch(() => ({
-      timestamp: new Date().toISOString(),
+    const body = await res.json().catch(() => null);
+
+    throw {
+      timestamp: body?.timestamp || new Date().toISOString(),
       status: res.status,
-      error: res.statusText,
-      message: 'Error inesperado. Intenta nuevamente.',
-      path: url,
-    }));
-    throw err;
+      error: body?.error || res.statusText,
+      message: body?.message || 'Error inesperado. Intenta nuevamente.',
+      path: body?.path || url,
+    };
   }
 
-  return res.json();
+  if (res.status === 204 || res.status === 205) {
+    return undefined as T;
+  }
+
+  const responseText = await res.text();
+
+  if (!responseText.trim()) {
+    return undefined as T;
+  }
+
+  return JSON.parse(responseText) as T;
 }
 
-// ─── Logística ────────────────────────────────────────────────────────────────
+// ─── LOGÍSTICA ──────────────────────────────────────────────
+
 export const logisticaApi = {
   getEnvios: (): Promise<Envio[] | EnvioFallback[]> =>
     apiFetch('/api/bff/logistica/envios'),
@@ -93,7 +110,8 @@ export const logisticaApi = {
     }),
 };
 
-// ─── Necesidades ──────────────────────────────────────────────────────────────
+// ─── NECESIDADES ────────────────────────────────────────────
+
 export const necesidadesApi = {
   getNecesidades: (): Promise<Necesidad[]> =>
     apiFetch('/api/bff/necesidades'),
@@ -105,10 +123,13 @@ export const necesidadesApi = {
     }),
 
   atenderNecesidad: (id: number): Promise<{ id: number; estado: string }> =>
-    apiFetch(`/api/bff/necesidades/${id}/atender`, { method: 'PATCH' }),
+    apiFetch(`/api/bff/necesidades/${id}/atender`, {
+      method: 'PATCH',
+    }),
 };
 
-// ─── Donaciones ───────────────────────────────────────────────────────────────
+// ─── DONACIONES ─────────────────────────────────────────────
+
 export const donacionesApi = {
   listarDonaciones: (): Promise<Donacion[]> =>
     apiFetch('/api/bff/donaciones'),
@@ -120,5 +141,7 @@ export const donacionesApi = {
     }),
 
   completarDonacion: (id: number): Promise<{ id: number; estado: string }> =>
-    apiFetch(`/api/bff/donaciones/${id}/completar`, { method: 'PATCH' }),
+    apiFetch(`/api/bff/donaciones/${id}/completar`, {
+      method: 'PATCH',
+    }),
 };

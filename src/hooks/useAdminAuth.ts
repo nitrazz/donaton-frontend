@@ -1,34 +1,38 @@
-import { useMsal } from "@azure/msal-react";
-import { useState } from "react";
-import { tokenRequest } from "../authConfig";
 
-export const useAdminAuth = () => {
-  const { instance } = useMsal();
-  const [loading, setLoading] = useState<boolean>(false);
+import { useState } from 'react';
+import { useAuth } from 'react-oidc-context';
+
+export function useAdminAuth() {
+  const auth = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   const authenticateAdmin = async (): Promise<boolean> => {
-    setLoading(true);
     setError(null);
 
-    try {
-      const loginResponse = await instance.loginPopup(tokenRequest);
-      const claims = loginResponse.idTokenClaims as { roles?: string[] };
-      const roles = claims?.roles || [];
-
-      if (!roles.includes("Admin")) {
-        setError("El usuario autenticado no posee el rol de Administrador.");
-        return false;
-      }
-
-      return true;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido al autenticar.");
+    if (!auth.isAuthenticated) {
+      await auth.signinRedirect();
       return false;
-    } finally {
-      setLoading(false);
     }
+
+    const claim = auth.user?.profile['cognito:groups'];
+
+    const groups = Array.isArray(claim)
+      ? claim
+      : typeof claim === 'string'
+        ? [claim]
+        : [];
+
+    if (!groups.includes('Admin')) {
+      setError('No tienes permisos de administrador.');
+      return false;
+    }
+
+    return true;
   };
 
-  return { authenticateAdmin, loading, error };
-};
+  return {
+    authenticateAdmin,
+    loading: auth.isLoading,
+    error,
+  };
+}

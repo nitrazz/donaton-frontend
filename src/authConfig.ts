@@ -1,29 +1,31 @@
-import { Configuration, PopupRequest, LogLevel } from "@azure/msal-browser";
 
-const tenantId = import.meta.env.VITE_AZURE_TENANT_ID;
-const frontendClientId = import.meta.env.VITE_AZURE_FRONTEND_CLIENT_ID;
-const backendClientId = import.meta.env.VITE_AZURE_BACKEND_CLIENT_ID;
+import { UserManager, WebStorageStateStore } from 'oidc-client-ts';
 
-export const msalConfig: Configuration = {
-  auth: {
-    clientId: frontendClientId || "",
-    authority: `https://login.microsoftonline.com/${tenantId}`,
-    redirectUri: window.location.origin,
-  },
-  cache: {
-    cacheLocation: "sessionStorage",
-  },
-  system: {
-    loggerOptions: {
-      loggerCallback: (level, message, containsPii) => {
-        if (containsPii) return;
-        if (level === LogLevel.Error) console.error(`[MSAL Error]: ${message}`);
-      },
-      logLevel: LogLevel.Error,
-    },
-  },
+export const cognitoConfig = {
+  authority: import.meta.env.VITE_COGNITO_AUTHORITY,
+  client_id: import.meta.env.VITE_COGNITO_CLIENT_ID,
+  redirect_uri: `${window.location.origin}/`,
+  response_type: 'code',
+  scope: 'openid email donaton-api/access',
+  automaticSilentRenew: true,
+  monitorSession: false,
+  loadUserInfo: false,
+  userStore: new WebStorageStateStore({
+    store: window.sessionStorage,
+  }),
 };
 
-export const tokenRequest: PopupRequest = {
-  scopes: [`api://${backendClientId}/access_as_user`],
-};
+export const userManager = new UserManager(cognitoConfig);
+
+export async function logout(): Promise<void> {
+  await userManager.removeUser();
+
+  const params = new URLSearchParams({
+    client_id: cognitoConfig.client_id,
+    logout_uri: `${window.location.origin}/`,
+  });
+
+  window.location.assign(
+    `${import.meta.env.VITE_COGNITO_DOMAIN}/logout?${params.toString()}`
+  );
+}
